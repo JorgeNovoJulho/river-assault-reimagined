@@ -1,0 +1,72 @@
+name: Restaurar preview Premium no GitHub Pages (modo branch)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/restore-premium-preview-pages.yml
+permissions:
+  contents: write
+concurrency:
+  group: riverstorm-restore-premium-pages
+  cancel-in-progress: false
+jobs:
+  restore-premium-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout main para publicar no modo branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: publish
+          persist-credentials: true
+      - name: Checkout fonte Premium
+        uses: actions/checkout@v4
+        with:
+          ref: riverstorm-premium-nucleo
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Construir pre-visualizacao Premium
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd source
+          npm install --no-audit --no-fund
+          npm run check:phaser
+          npm run build
+          test -s dist/index.html
+          test -s dist/assets/sprites/premium/approved/enemies/recurring/drone/idle_000.png
+          test -s dist/assets/ui/premium/pilots/snabo_falcao.png
+          grep -q 'rs-premium-pilots' dist/index.html
+          printf '{"premium_sha":"%s","source":"riverstorm-premium-nucleo","delivery":"pages-branch-main"}\n' "$(git rev-parse HEAD)" > dist/preview-version.json
+      - name: Sincronizar artefato integral na pasta main/premium-preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p publish/premium-preview
+          rsync -a --delete --exclude=.git source/dist/ publish/premium-preview/
+          touch publish/.nojekyll
+          test -s publish/premium-preview/index.html
+          test -s publish/premium-preview/preview-version.json
+          test -s publish/premium-preview/assets/ui/premium/pilots/snabo_falcao.png
+          git -C publish config user.name 'github-actions[bot]'
+          git -C publish config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C publish add -A premium-preview .nojekyll
+          if git -C publish diff --cached --quiet; then
+            echo "Nenhuma alteracao nos arquivos Premium"
+          else
+            git -C publish commit -m "fix(pages): restore complete playable Premium preview under main/premium-preview"
+            git -C publish push origin HEAD:main
+          fi
+      - name: Conferir integridade dos arquivos publicados na branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s publish/premium-preview/index.html
+          test -s publish/premium-preview/assets/ui/premium/pilots/snabo_falcao.png
+          test -s publish/premium-preview/preview-version.json
+          echo "Arquivos Premium instalados em main/premium-preview para Pages branch"
