@@ -5266,6 +5266,12 @@ function updateTerrainEvent(){
             if(!open){
                 if(trophyRoom.open)trophyRoom.close();
                 if(aboutGame.open)aboutGame.close();
+                // Finalizar a audição ao sair das Configurações, sem deixar
+                // a trilha da abertura e o preview tocarem simultaneamente.
+                if(playlist.previewId!==null){
+                    playlist.stop();
+                    if(gameState==='PLAYING')playlist.startNewGame();
+                }
             }
             controllerMenuOpen = Boolean(open);pendingRemap=null;controllerMenuIndex=0;
             controllerDialog.classList.toggle('hidden',!open);
@@ -5478,8 +5484,11 @@ function updateTerrainEvent(){
         soundtrack.volume=userPrefs.music/100*.16;
         const menuMusic=new window.RiverMenuMusic();
         function syncMenuMusic(gesture=false){
-            if(gameState==='START'&&!playlist.audio.paused)playlist.pause();
-            menuMusic.sync(gameState==='START',playlist.enabled,userPrefs.music/100,gesture);
+            // O player das Configurações é uma audição independente.
+            // Antes, o timer de 250ms pausava toda faixa quando gameState=START.
+            const previewInSettings=controllerMenuOpen&&playlist.previewId!==null;
+            if(gameState==='START'&&!previewInSettings&&!playlist.audio.paused)playlist.pause();
+            menuMusic.sync(gameState==='START'&&!previewInSettings,playlist.enabled,userPrefs.music/100,gesture);
         }
         document.getElementById('menu-theme-play').addEventListener('click',()=>syncMenuMusic(true));
         window.addEventListener('pageshow',()=>syncMenuMusic());
