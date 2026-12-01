@@ -544,7 +544,7 @@ display:flex!important;flex-direction:column!important;align-items:center!import
   <script type="module" crossorigin src="./assets/game-CPsnLajz.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="stylesheet" crossorigin href="./assets/game-CJ5zAYpq.css">
-<meta name="riverstorm-build" content="bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11">
+<meta name="riverstorm-build" content="affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58">
 </head>
 <body class="h-screen w-screen flex flex-col items-center justify-center p-2 sm:p-4">
 
@@ -1028,22 +1028,22 @@ body:has(#start-screen:not(.hidden)) #rs-bottom-actions{visibility:hidden!import
     </div>
   </div>
 </dialog>
-    <script src="./src/input/gamepad.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/game/aircraft.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/game/clock.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/game/pilot-progress.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/game/campaign.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/game/mission-report.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/render/scene2d5.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/render/premium-registry.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/render/premium-environment.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
+    <script src="./src/input/gamepad.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/game/aircraft.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/game/clock.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/game/pilot-progress.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/game/campaign.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/game/mission-report.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/render/scene2d5.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/render/premium-registry.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/render/premium-environment.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
     <button id="rs-close-window" type="button" hidden>× Fechar jogo</button>
     <button id="menu-theme-play" type="button" hidden style="position:fixed;bottom:8px;left:8px;z-index:10000">♫ OUVIR LUCIDEZ</button>
     <audio id="menu-theme-audio" src="./music/menu-lucidez.opus" preload="auto" autoplay loop hidden aria-label="Lucidez — música da abertura"></audio>
-    <script src="./src/audio/music.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/audio/sfx-modern.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/audio/playlist.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
-    <script src="./src/net/room-lobby.js?build=bb77a3c41338cfd416fd6d1fdd06e2aab15a2c11"></script>
+    <script src="./src/audio/music.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/audio/sfx-modern.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/audio/playlist.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
+    <script src="./src/net/room-lobby.js?build=affb24417dfba9b1b3dcdf2a016f1e1be8fa2e58"></script>
     <script>
         if(window.__TAURI__)document.documentElement.classList.add("rs-native-windows");
         {
@@ -5268,6 +5268,12 @@ function updateTerrainEvent(){
             if(!open){
                 if(trophyRoom.open)trophyRoom.close();
                 if(aboutGame.open)aboutGame.close();
+                // Finalizar a audição ao sair das Configurações, sem deixar
+                // a trilha da abertura e o preview tocarem simultaneamente.
+                if(playlist.previewId!==null){
+                    playlist.stop();
+                    if(gameState==='PLAYING')playlist.startNewGame();
+                }
             }
             controllerMenuOpen = Boolean(open);pendingRemap=null;controllerMenuIndex=0;
             controllerDialog.classList.toggle('hidden',!open);
@@ -5480,8 +5486,11 @@ function updateTerrainEvent(){
         soundtrack.volume=userPrefs.music/100*.16;
         const menuMusic=new window.RiverMenuMusic();
         function syncMenuMusic(gesture=false){
-            if(gameState==='START'&&!playlist.audio.paused)playlist.pause();
-            menuMusic.sync(gameState==='START',playlist.enabled,userPrefs.music/100,gesture);
+            // O player das Configurações é uma audição independente.
+            // Antes, o timer de 250ms pausava toda faixa quando gameState=START.
+            const previewInSettings=controllerMenuOpen&&playlist.previewId!==null;
+            if(gameState==='START'&&!previewInSettings&&!playlist.audio.paused)playlist.pause();
+            menuMusic.sync(gameState==='START'&&!previewInSettings,playlist.enabled,userPrefs.music/100,gesture);
         }
         document.getElementById('menu-theme-play').addEventListener('click',()=>syncMenuMusic(true));
         window.addEventListener('pageshow',()=>syncMenuMusic());

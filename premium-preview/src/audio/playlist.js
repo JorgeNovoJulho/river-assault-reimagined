@@ -123,7 +123,12 @@ class RiverPlaylist{
  preview(id){
   const item=this.tracks.find(x=>x.id===id);
   if(!item)return false;
-  if(this.previewId===id&&!this.audio.paused){this.pause();return true}
+  const sameTrack=this.previewId===id||(item.url&&this.audio.currentSrc===item.url);
+  if(sameTrack&&!this.audio.paused){
+    this.previewId=id;
+    this.pause();
+    return true;
+  }
   this.enabled=true;this.bossMode=false;this.audio.loop=false;this.previewId=id;
   this.order=this.tracks.filter(track=>track.id!=='bundled-14');
   this.current=this.order.findIndex(track=>track.id===id);
