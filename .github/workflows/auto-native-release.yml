@@ -76,6 +76,9 @@ jobs:
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - run: npm ci
       - run: npm test
       - run: npm run check:phaser
@@ -88,7 +91,19 @@ jobs:
           npx cap add android
           node scripts/native-release.mjs android "$RELEASE_TAG"
           npx cap sync android
-          bash android/gradlew -p android assembleRelease
+          # Maven Central pode retornar HTTP 429 ao baixar o Gradle.
+          # Reutilizar cache e aguardar entre tentativas, sem mascarar falhas.
+          for attempt in 1 2 3 4; do
+            if bash android/gradlew -p android --max-workers=2 assembleRelease; then
+              echo "APK compilado na tentativa $attempt"
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::Gradle falhou mesmo apos quatro tentativas"
+              exit 1
+            fi
+            sleep $((attempt * 25))
+          done
       - name: Assinar e verificar APK
         env:
           RIVER_ANDROID_KEYSTORE: ${{ secrets.RIVER_ANDROID_KEYSTORE }}
