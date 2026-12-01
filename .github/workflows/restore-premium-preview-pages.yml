@@ -21,16 +21,16 @@ jobs:
           ref: main
           path: publish
           persist-credentials: true
-      - name: Checkout release oficial v0.2.12 (mesma fonte do instalador)
+      - name: Checkout branch atualizada riverstorm-release (mesma fonte do instalador)
         uses: actions/checkout@v4
         with:
-          ref: v0.2.12
+          ref: riverstorm-release
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Construir release oficial com os 11 pilotos
+      - name: Construir branch completa com 11 pilotos e novas musicas
         shell: bash
         run: |
           set -euo pipefail
@@ -50,7 +50,7 @@ jobs:
             test -s "dist/assets/sprites/premium/approved/environment/mission_01_rio_verde/${image}"
           done
           grep -q 'rs-premium-pilots' dist/index.html
-          printf '{"premium_sha":"%s","source":"v0.2.12","release_tag":"v0.2.12","pilot_count":11,"delivery":"pages-branch-main"}\n' "$(git rev-parse HEAD)" > dist/preview-version.json
+          printf '{"premium_sha":"%s","source":"riverstorm-release","release_tag":"riverstorm-release","pilot_count":11,"delivery":"pages-branch-main"}\n' "$(git rev-parse HEAD)" > dist/preview-version.json
       - name: Sincronizar artefato integral na pasta main/premium-preview
         shell: bash
         run: |
