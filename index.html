@@ -611,6 +611,7 @@ display:flex!important;flex-direction:column!important;align-items:center!import
             <div class="grid grid-cols-1 gap-2 rounded-xl bg-slate-900 p-3 border border-slate-700">
               <div id="playlist-panel" class="rounded-xl border border-cyan-700 bg-slate-950 p-3" style="width:100%;max-width:460px;box-sizing:border-box">
               <h3 class="font-bold text-cyan-200 mb-2">TRILHA MUSICAL</h3>
+              <p class="text-xs text-emerald-300 mb-2" id="playlist-settings-status" aria-live="polite">Selecione uma faixa para ouvir. Os controles funcionam também antes de iniciar uma missão.</p>
               <label class="flex items-center gap-2 mb-2"><input id="playlist-random" type="checkbox" checked> Ordem aleatória (padrão)</label>
               <button id="playlist-add" type="button" class="rounded bg-blue-700 p-2 mb-2">ADICIONAR MP3 DESTE DISPOSITIVO</button>
               <p class="text-xs text-slate-300 mb-2">Toque em ▶ para ouvir; use ↑ e ↓ para organizar a ordem.</p>
@@ -5365,10 +5366,16 @@ function updateTerrainEvent(){
         window.addEventListener('gamepaddisconnected',()=>{lastControllerStatus='';});
         const mouseInput = {active:false,x:VIRTUAL_WIDTH/2,y:VIRTUAL_HEIGHT-100,up:false,down:false,fire:false};
         let lastMouseShot = 0;
+        const playlistStatus=document.getElementById('playlist-status');
+        const playlistItems=document.getElementById('playlist-items');
+        const playlistRandom=document.getElementById('playlist-random');
         const playlist=new window.RiverPlaylist({onStatus:(message)=>{
-            const status=document.getElementById('playlist-status');if(status)status.textContent=message;
+            if(playlistStatus)playlistStatus.textContent=message;
         }});
+        try{const stored=JSON.parse(localStorage.getItem('river_audio_game_settings')||'{}');playlist.audio.volume=Math.max(0,Math.min(1,Number(stored.music??40)/100))}catch(e){playlist.audio.volume=.4}
+        playlist.onPlaybackChange=()=>renderPlaylistItems();
         playlist.onReady=()=>{
+          renderPlaylistItems();
           if(gameState!=='PLAYING'||!playlist.enabled)return;
           if(redAlertTriggered||bossActive){
             if(!playlist.bossMode)playlist.beginBossTheme();
@@ -5376,33 +5383,56 @@ function updateTerrainEvent(){
             playlist.startNewGame();
           }
         };
-        playlist.load().catch(error=>console.warn('Falha ao carregar playlist:',error));
-        document.getElementById('music-library').addEventListener('click',()=>document.getElementById('music-upload').click());
-        document.getElementById('music-upload').addEventListener('change',async event=>{
-            await playlist.importFiles(event.target.files);event.target.value='';renderPlaylistItems();
-        });
-        document.getElementById('track-next').addEventListener('click',()=>playlist.next());
-        const playlistItems=document.getElementById('playlist-items');
-        const playlistRandom=document.getElementById('playlist-random');
         playlistRandom.checked=playlist.random;
         playlistRandom.addEventListener('change',()=>playlist.setRandom(playlistRandom.checked));
-        document.getElementById('playlist-add').addEventListener('click',()=>document.getElementById('music-upload').click());
+        const importMusic=()=>document.getElementById('music-upload').click();
+        document.getElementById('music-library').addEventListener('click',importMusic);
+        document.getElementById('playlist-add').addEventListener('click',importMusic);
+        document.getElementById('music-upload').addEventListener('change',async event=>{
+          try{
+            const saved=await playlist.importFiles(event.target.files);
+            if(playlistStatus)playlistStatus.textContent=saved+' música(s) importada(s)';
+          }catch(error){if(playlistStatus)playlistStatus.textContent='Não foi possível importar: '+error.message}
+          finally{event.target.value='';renderPlaylistItems()}
+        });
+        document.getElementById('track-next').addEventListener('click',()=>playlist.next());
         function renderPlaylistItems(){
-            playlistItems.replaceChildren();
-            if(!playlist.tracks.length){playlistItems.textContent='Nenhuma faixa importada. Selecione seus arquivos MP3 acima.';return}
-            playlist.tracks.forEach((item,i)=>{
-                const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #29405e';
-                const name=document.createElement('span');name.textContent=(i+1)+'. '+item.name;name.style.cssText='font-size:11px;flex:1;overflow:hidden;overflow-wrap:anywhere';
-                row.appendChild(name);
-                for(const [label,action] of [['▶',()=>playlist.preview(item.id)],['↑',()=>{playlist.move(item.id,-1);renderPlaylistItems()}],['↓',()=>{playlist.move(item.id,1);renderPlaylistItems()}]]){
-                    const btn=document.createElement('button');btn.type='button';btn.textContent=label;
-                    btn.style.cssText='flex:0 0 38px;min-height:36px;background:#164e63;border-radius:8px';
-                    btn.addEventListener('click',action);row.appendChild(btn);
-                }
-                playlistItems.appendChild(row);
-            });
+          playlistItems.replaceChildren();
+          if(!playlist.tracks.length){
+            playlistItems.textContent='Carregando músicas do jogo…';
+            return;
+          }
+          playlist.tracks.forEach((item,i)=>{
+            const row=document.createElement('div');
+            row.style.cssText='display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #29405e';
+            const name=document.createElement('span');
+            name.textContent=(i+1)+'. '+item.name;
+            name.title=item.name;
+            name.style.cssText='font-size:11px;flex:1;overflow:hidden;overflow-wrap:anywhere';
+            row.appendChild(name);
+            const controls=[
+              [playlist.isPlaying(item.id)?'⏸':'▶',()=>{
+                playlist.preview(item.id);
+                renderPlaylistItems();
+              },'Reproduzir ou pausar '+item.name],
+              ['↑',()=>{playlist.move(item.id,-1);renderPlaylistItems()},'Subir '+item.name],
+              ['↓',()=>{playlist.move(item.id,1);renderPlaylistItems()},'Descer '+item.name]
+            ];
+            for(const [label,action,title] of controls){
+              const btn=document.createElement('button');
+              btn.type='button';btn.textContent=label;btn.title=title;
+              btn.setAttribute('aria-label',title);
+              btn.style.cssText='flex:0 0 38px;min-height:36px;background:#164e63;border-radius:8px;color:#fff';
+              btn.addEventListener('click',action);
+              row.appendChild(btn);
+            }
+            playlistItems.appendChild(row);
+          });
         }
-        playlist.load().then(renderPlaylistItems);
+        renderPlaylistItems();
+        playlist.load().catch(error=>{
+          if(playlistStatus)playlistStatus.textContent='Erro ao carregar músicas: '+error.message;
+        });
 
         const userPrefs={music:40,sfx:85,sarcasm:2};
         try{Object.assign(userPrefs,JSON.parse(localStorage.getItem('river_audio_game_settings')||'{}'))}catch(e){}
