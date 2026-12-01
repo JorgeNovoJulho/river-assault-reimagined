@@ -33,11 +33,18 @@ const assert=require('node:assert/strict');
    const sound=await page.evaluate(()=>({src:playlist.audio.currentSrc,paused:playlist.audio.paused,status:document.getElementById('playlist-settings-status').textContent}));
    assert.ok(sound.src.endsWith('track-15.opus'),JSON.stringify(sound));
    assert.equal(sound.paused,false);
+   const menuAudioDuringPreview=await page.evaluate(()=>document.getElementById('menu-theme-audio')?.paused);
+   assert.equal(menuAudioDuringPreview,true,'Musica de abertura nao pode tocar junto com a previa nas Configuracoes');
    const beforeToggle=await page.evaluate(()=>({previewId:playlist.previewId,currentSrc:playlist.audio.currentSrc,paused:playlist.audio.paused,playing:playlist.isPlaying('uploaded-6694b0d84b949760'),buttons:[...document.querySelectorAll('#playlist-items>div')].find(x=>x.textContent.includes('track 15'))?.querySelector('button')?.textContent}));
    await selected.locator('button').first().click();
    const afterToggle=await page.evaluate(()=>({previewId:playlist.previewId,currentSrc:playlist.audio.currentSrc,paused:playlist.audio.paused,buttons:[...document.querySelectorAll('#playlist-items>div')].find(x=>x.textContent.includes('track 15'))?.querySelector('button')?.textContent}));
    console.log('Pause toggle diagnostic',JSON.stringify({beforeToggle,afterToggle}));
    assert.equal(afterToggle.paused,true,'Pause did not stop playback '+JSON.stringify({beforeToggle,afterToggle}));
+   // Fechar Configuracoes deve parar a previa e liberar a musica da abertura.
+   await page.locator('#pad-close').click();
+   await page.waitForFunction(()=>playlist.previewId===null && playlist.audio.paused);
+   assert.equal(await page.evaluate(()=>playlist.audio.paused),true);
+
    const status=await page.locator('#playlist-settings-status').textContent();
    assert.ok(status.trim().length>0);
    assert.deepEqual(errors,[]);
