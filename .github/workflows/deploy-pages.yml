@@ -118,15 +118,6 @@ jobs:
           fi
           touch dist/.nojekyll
           printf '{"build":"%s","published_by":"github-actions","build_outcome":"success"}\n' "$GITHUB_SHA" > dist/deployment-health.json
-      - name: Garantir origem correta do GitHub Pages (GitHub Actions, nao Jekyll da main)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          echo "Configurando Pages com build_type=workflow (GitHub Actions)"
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
-          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type' | grep -x workflow
       - uses: actions/configure-pages@v5
         with:
           enablement: true
