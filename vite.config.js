@@ -12,6 +12,26 @@ if(createHash('sha256').update(menuBytes).digest('hex')!==menuManifest.sha256)th
 mkdirSync(resolve('public/music'),{recursive:true});
 writeFileSync(resolve('public/music/menu-lucidez.opus'),menuBytes);
 
+// Qualquer novo arquivo de áudio enviado a public/music é incorporado à playlist
+// e ao build web/Windows/Android, sem edição manual do código.
+const supportedAudio=/\.(opus|ogg|mp3|m4a|wav)$/i;
+const bundledFixed=/^track-(?:0[1-9]|1[0-4])\.opus$/i;
+const discoveredAudio=readdirSync(resolve('public/music'),{withFileTypes:true})
+ .filter(entry=>entry.isFile()&&supportedAudio.test(entry.name)&&
+  !bundledFixed.test(entry.name)&&entry.name!=='menu-lucidez.opus')
+ .map(entry=>{
+  const source=resolve('public/music',entry.name);
+  const data=readFileSync(source);
+  if(data.length===0)throw new Error('Música vazia: '+entry.name);
+  if(data.length>95*1024*1024)throw new Error('Música acima de 95 MiB: '+entry.name);
+  const id='uploaded-'+createHash('sha256').update(entry.name).digest('hex').slice(0,16);
+  const name=entry.name.replace(/\.(opus|ogg|mp3|m4a|wav)$/i,'').replace(/[_-]+/g,' ').trim();
+  return {id,name,url:'./music/'+encodeURIComponent(entry.name)};
+ });
+writeFileSync(resolve('public/music/catalog.json'),JSON.stringify(discoveredAudio,null,2)+'\n');
+console.log('[RiverStorm] Novas músicas incorporadas:',discoveredAudio.length,discoveredAudio.map(x=>x.name).join(', '));
+
+
 const appVersion=process.env.RIVER_APP_VERSION||JSON.parse(readFileSync('package.json','utf8')).version;
 if(!/^\d+\.\d+\.\d+$/.test(appVersion))throw new Error('Versão do aplicativo inválida');
 
