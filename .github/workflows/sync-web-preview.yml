@@ -40,27 +40,32 @@ jobs:
       - name: Instalar versao compilada em main/premium-preview
         run: |
           set -euo pipefail
-          mkdir -p publish/premium-preview
-          rsync -a --delete source/dist/ publish/premium-preview/
-          touch publish/.nojekyll
           git -C publish config user.name 'github-actions[bot]'
           git -C publish config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C publish add premium-preview .nojekyll
-          if git -C publish diff --cached --quiet; then
-            echo 'Publicacao ja atualizada'
-          else
+          # Cada tentativa comeca do HEAD mais recente para evitar conflito de rebase
+          # quando o GitHub Pages ou outro workflow atualizar a main.
+          for attempt in 1 2 3 4 5; do
+            git -C publish fetch origin main
+            git -C publish reset --hard origin/main
+            mkdir -p publish/premium-preview
+            rsync -a --delete source/dist/ publish/premium-preview/
+            touch publish/.nojekyll
+            git -C publish add premium-preview .nojekyll
+            if git -C publish diff --cached --quiet; then
+              echo 'Publicacao ja atualizada'
+              break
+            fi
             git -C publish commit -m 'deploy(web): sync RiverStorm release including music catalog'
-            for attempt in 1 2 3 4; do
-              git -C publish fetch origin main
-              git -C publish rebase origin/main
-              if git -C publish push origin HEAD:main; then
-                echo 'Musicas publicadas na preview'
-                break
-              fi
-              if [ "$attempt" -eq 4 ]; then exit 1; fi
-              sleep 4
-            done
-          fi
+            if git -C publish push origin HEAD:main; then
+              echo 'Musicas publicadas na preview'
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo 'Falha ao sincronizar com main apos cinco tentativas' >&2
+              exit 1
+            fi
+            sleep 5
+          done
       - name: Conferir arquivos atualizados
         run: |
           test -s publish/premium-preview/index.html
