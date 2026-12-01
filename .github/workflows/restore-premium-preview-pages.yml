@@ -1,4 +1,4 @@
-name: Restaurar preview Premium no GitHub Pages (modo branch)
+name: Publicar preview atualizado da release oficial no GitHub Pages
 on:
   workflow_dispatch:
   push:
@@ -21,16 +21,16 @@ jobs:
           ref: main
           path: publish
           persist-credentials: true
-      - name: Checkout fonte Premium
+      - name: Checkout release oficial v0.2.12 (mesma fonte do instalador)
         uses: actions/checkout@v4
         with:
-          ref: riverstorm-premium-nucleo
+          ref: v0.2.12
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Construir pre-visualizacao Premium
+      - name: Construir release oficial com os 11 pilotos
         shell: bash
         run: |
           set -euo pipefail
@@ -41,8 +41,16 @@ jobs:
           test -s dist/index.html
           test -s dist/assets/sprites/premium/approved/enemies/recurring/drone/idle_000.png
           test -s dist/assets/ui/premium/pilots/snabo_falcao.png
+          for pilot in pioneira cruzada valquiria colosso; do
+            test -s "dist/assets/ui/premium/pilots/${pilot}.png"
+            test -s "dist/assets/sprites/premium/aircraft/${pilot}_normal.png"
+            grep -q "${pilot}" src/game/aircraft.js
+          done
+          for image in water.png bank_left.png bank_right.png; do
+            test -s "dist/assets/sprites/premium/approved/environment/mission_01_rio_verde/${image}"
+          done
           grep -q 'rs-premium-pilots' dist/index.html
-          printf '{"premium_sha":"%s","source":"riverstorm-premium-nucleo","delivery":"pages-branch-main"}\n' "$(git rev-parse HEAD)" > dist/preview-version.json
+          printf '{"premium_sha":"%s","source":"v0.2.12","release_tag":"v0.2.12","pilot_count":11,"delivery":"pages-branch-main"}\n' "$(git rev-parse HEAD)" > dist/preview-version.json
       - name: Sincronizar artefato integral na pasta main/premium-preview
         shell: bash
         run: |
@@ -53,13 +61,14 @@ jobs:
           test -s publish/premium-preview/index.html
           test -s publish/premium-preview/preview-version.json
           test -s publish/premium-preview/assets/ui/premium/pilots/snabo_falcao.png
+          for pilot in pioneira cruzada valquiria colosso; do test -s "publish/premium-preview/assets/ui/premium/pilots/${pilot}.png"; done
           git -C publish config user.name 'github-actions[bot]'
           git -C publish config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -C publish add -A premium-preview .nojekyll
           if git -C publish diff --cached --quiet; then
             echo "Nenhuma alteracao nos arquivos Premium"
           else
-            git -C publish commit -m "fix(pages): restore complete playable Premium preview under main/premium-preview"
+            git -C publish commit -m "fix(pages): deploy full official v0.2.12 game with 11 pilots to browser preview"
             # Outras execucoes podem atualizar main durante a compilacao.
             # Rebase evita sobrescrever commits; tentar novamente apos corrida de push.
             for attempt in 1 2 3 4; do
