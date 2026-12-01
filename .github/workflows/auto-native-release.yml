@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 env:
   RELEASE_TAG: v0.3.${{ github.run_number }}
+  RIVER_APP_VERSION: 0.3.${{ github.run_number }}
 jobs:
   windows:
     runs-on: windows-latest
