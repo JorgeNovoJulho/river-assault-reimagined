@@ -5371,6 +5371,7 @@ function updateTerrainEvent(){
         const playlistRandom=document.getElementById('playlist-random');
         const playlist=new window.RiverPlaylist({onStatus:(message)=>{
             if(playlistStatus)playlistStatus.textContent=message;
+            const settingsStatus=document.getElementById('playlist-settings-status');if(settingsStatus)settingsStatus.textContent=message;
         }});
         try{const stored=JSON.parse(localStorage.getItem('river_audio_game_settings')||'{}');playlist.audio.volume=Math.max(0,Math.min(1,Number(stored.music??40)/100))}catch(e){playlist.audio.volume=.4}
         playlist.onPlaybackChange=()=>renderPlaylistItems();
