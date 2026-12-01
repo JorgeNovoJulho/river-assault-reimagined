@@ -60,7 +60,21 @@ jobs:
             echo "Nenhuma alteracao nos arquivos Premium"
           else
             git -C publish commit -m "fix(pages): restore complete playable Premium preview under main/premium-preview"
-            git -C publish push origin HEAD:main
+            # Outras execucoes podem atualizar main durante a compilacao.
+            # Rebase evita sobrescrever commits; tentar novamente apos corrida de push.
+            for attempt in 1 2 3 4; do
+              git -C publish fetch origin main
+              git -C publish rebase origin/main
+              if git -C publish push origin HEAD:main; then
+                echo "Premium publicado na main com sucesso"
+                break
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                echo "::error::Falha apos 4 tentativas de sincronizacao"
+                exit 1
+              fi
+              sleep 3
+            done
           fi
       - name: Conferir integridade dos arquivos publicados na branch
         shell: bash
