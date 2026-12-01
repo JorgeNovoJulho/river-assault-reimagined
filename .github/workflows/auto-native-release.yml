@@ -1,0 +1,136 @@
+name: RiverStorm - gerar EXE e APK a cada atualizacao
+on:
+  push:
+    branches: [riverstorm-release]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: riverstorm-release-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  RELEASE_TAG: v0.3.${{ github.run_number }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm test
+      - run: npm run check:phaser
+      - name: Conferir musicas no pacote antes de assinar
+        shell: pwsh
+        run: |
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/check-new-music.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Gerar instalador Windows NSIS assinado
+        shell: pwsh
+        env:
+          RIVER_UPDATE_PUBLIC_KEY: ${{ vars.RIVER_UPDATE_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          node scripts/native-release.mjs windows $env:RELEASE_TAG
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:RIVER_APP_VERSION = $env:RELEASE_TAG.Substring(1)
+          npx tauri icon assets/sprites/premium/aircraft/falcao_normal.png --fit contain
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx tauri build --bundles nsis --config src-tauri/update.release.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $files = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          if ($files.Count -ne 1) { throw "Esperado um instalador NSIS" }
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Copy-Item $files[0].FullName release-assets/riverstorm-windows-x64.exe
+          Copy-Item ($files[0].FullName+'.sig') release-assets/riverstorm-windows-x64.exe.sig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: riverstorm-windows-signed
+          path: release-assets/
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run check:phaser
+      - name: Compilar musicas e aplicativo web
+        run: |
+          npm run build
+          node scripts/check-new-music.mjs
+      - name: Gerar aplicativo Android
+        run: |
+          npx cap add android
+          node scripts/native-release.mjs android "$RELEASE_TAG"
+          npx cap sync android
+          bash android/gradlew -p android assembleRelease
+      - name: Assinar e verificar APK
+        env:
+          RIVER_ANDROID_KEYSTORE: ${{ secrets.RIVER_ANDROID_KEYSTORE }}
+          RIVER_ANDROID_STORE_PASSWORD: ${{ secrets.RIVER_ANDROID_STORE_PASSWORD }}
+          RIVER_ANDROID_KEY_PASSWORD: ${{ secrets.RIVER_ANDROID_KEY_PASSWORD }}
+          RIVER_ANDROID_KEY_ALIAS: ${{ vars.RIVER_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -n "$RIVER_ANDROID_KEYSTORE" && test -n "$RIVER_ANDROID_KEY_ALIAS"
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$RIVER_ANDROID_KEYSTORE" | base64 --decode > "$keystore"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p release-assets
+          "$tools/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/riverstorm-aligned.apk"
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$RIVER_ANDROID_KEY_ALIAS" --ks-pass env:RIVER_ANDROID_STORE_PASSWORD --key-pass env:RIVER_ANDROID_KEY_PASSWORD --out release-assets/riverstorm-android.apk "$RUNNER_TEMP/riverstorm-aligned.apk"
+          "$tools/apksigner" verify release-assets/riverstorm-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: riverstorm-android-signed
+          path: release-assets/
+          if-no-files-found: error
+  publish:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: riverstorm-*-signed
+          path: release-assets
+          merge-multiple: true
+      - name: Publicar release e manifestos de atualizacao
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/native-release.mjs manifest "$RELEASE_TAG"
+          gh release create "$RELEASE_TAG" release-assets/* --target "$GITHUB_SHA" --title "RiverStorm $RELEASE_TAG" --latest --notes "Gerado automaticamente de riverstorm-release no commit $GITHUB_SHA. Inclui as faixas adicionadas a public/music, verificadas no pacote PC e Android."
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -x riverstorm-windows-x64.exe
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -x riverstorm-android.apk
