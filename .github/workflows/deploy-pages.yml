@@ -32,12 +32,12 @@ jobs:
         run: npm run check:phaser
       - name: Compilar jogo original e arena
         run: npm run build
-      - name: Baixar branch Premium em diretório isolado
+      - name: Baixar release v0.2.12 (mesma versão dos instaladores) em diretório isolado
         uses: actions/checkout@v4
         with:
-          ref: riverstorm-premium-nucleo
+          ref: v0.2.12
           path: premium-source
-      # Atualizar cópia isolada da branch Premium a cada push na main.
+      # Prévia jogável do release oficial; branch Premium V15 fica preservada sem sobrescrita.
       - name: Compilar prévia Premium navegável (sem substituir a campanha)
         shell: bash
         run: |
@@ -59,7 +59,7 @@ jobs:
           cd ..
           mkdir -p dist/premium-preview
           cp -a premium-source/dist/. dist/premium-preview/
-          printf '{"premium_sha":"%s","source":"riverstorm-premium-nucleo"}\n' "$(git -C premium-source rev-parse HEAD)" > dist/premium-preview/preview-version.json
+          printf '{"premium_sha":"%s","source":"v0.2.12","release_tag":"v0.2.12","pilot_count":11}\n' "$(git -C premium-source rev-parse HEAD)" > dist/premium-preview/preview-version.json
           test -s dist/premium-preview/index.html
           grep -q 'rs-premium-pilots' dist/premium-preview/index.html
           for pilot in snabo_falcao jhow_vespa btata_cometa napas_fenix casper_aguia_vtol roger_ufo_aurora dudu_titan; do
@@ -67,6 +67,11 @@ jobs:
           done
           test -s dist/premium-preview/preview-version.json
           test -s dist/premium-preview/index.html
+          grep -q '"release_tag":"v0.2.12"' dist/premium-preview/preview-version.json
+          for pilot in pioneira cruzada valquiria colosso; do
+            test -s "dist/premium-preview/assets/ui/premium/pilots/${pilot}.png"
+            test -s "dist/premium-preview/assets/sprites/premium/aircraft/${pilot}_normal.png"
+          done
       - name: Garantir arena e assets no artefato
         shell: bash
         run: |
@@ -142,7 +147,7 @@ jobs:
                grep -q 'PONTE FORTIFICADA' /tmp/boss01-test.html &&
                grep -q 'phaser-stage' /tmp/arena.html &&
                grep -qi '^<!doctype html>' /tmp/premium-preview.html &&
-               grep -q 'riverstorm-premium-nucleo' /tmp/premium-preview-version.json &&
+               grep -q '"release_tag":"v0.2.12"' /tmp/premium-preview-version.json &&
                grep -q "$GITHUB_SHA" /tmp/arena.html &&
                grep -q "$GITHUB_SHA" /tmp/deployment-health.json; then
               echo "Arena e Premium preview publicados no commit $GITHUB_SHA"
