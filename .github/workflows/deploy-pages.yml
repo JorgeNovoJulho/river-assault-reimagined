@@ -66,6 +66,7 @@ jobs:
             test -s "dist/premium-preview/assets/ui/premium/pilots/${pilot}.png"
           done
           test -s dist/premium-preview/preview-version.json
+          test -s dist/premium-preview/index.html
       - name: Garantir arena e assets no artefato
         shell: bash
         run: |
@@ -117,6 +118,15 @@ jobs:
           fi
           touch dist/.nojekyll
           printf '{"build":"%s","published_by":"github-actions","build_outcome":"success"}\n' "$GITHUB_SHA" > dist/deployment-health.json
+      - name: Garantir origem correta do GitHub Pages (GitHub Actions, nao Jekyll da main)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "Configurando Pages com build_type=workflow (GitHub Actions)"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type' | grep -x workflow
       - uses: actions/configure-pages@v5
         with:
           enablement: true
@@ -135,12 +145,16 @@ jobs:
                curl -fsSL --max-time 20 "$ROOT/phaser-lab.html?sha=$GITHUB_SHA" -o /tmp/arena.html &&
                curl -fsSL --max-time 20 "$ROOT/boss01-test.html?sha=$GITHUB_SHA" -o /tmp/boss01-test.html &&
                curl -fsSL --max-time 20 "$ROOT/deployment-health.json?sha=$GITHUB_SHA" -o /tmp/deployment-health.json &&
+               curl -fsSL --max-time 20 "$ROOT/premium-preview/?sha=$GITHUB_SHA" -o /tmp/premium-preview.html &&
+               curl -fsSL --max-time 20 "$ROOT/premium-preview/preview-version.json?sha=$GITHUB_SHA" -o /tmp/premium-preview-version.json &&
                grep -qi '^<!doctype html>' /tmp/campaign.html &&
                grep -q 'PONTE FORTIFICADA' /tmp/boss01-test.html &&
                grep -q 'phaser-stage' /tmp/arena.html &&
+               grep -qi '^<!doctype html>' /tmp/premium-preview.html &&
+               grep -q 'riverstorm-premium-nucleo' /tmp/premium-preview-version.json &&
                grep -q "$GITHUB_SHA" /tmp/arena.html &&
                grep -q "$GITHUB_SHA" /tmp/deployment-health.json; then
-              echo "Arena HTML publicada no commit $GITHUB_SHA"
+              echo "Arena e Premium preview publicados no commit $GITHUB_SHA"
               exit 0
             fi
             sleep 10
