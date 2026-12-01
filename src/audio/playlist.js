@@ -2,6 +2,17 @@
 (function(global) {
 'use strict';
 const STORE='songs',DB='river-assault-music-v1';
+// Músicas adicionadas em public/music são detectadas pelo catálogo gerado no build.
+async function discoverBundledTracks(){
+ try {
+  const res=await fetch(new URL('./music/catalog.json',document.baseURI),{cache:'no-store'});
+  if(!res.ok)return [];
+  const catalog=await res.json();
+  if(!Array.isArray(catalog))return [];
+  return catalog.filter(t=>t&&typeof t.id==='string'&&typeof t.name==='string'&&typeof t.url==='string'&&
+   /^uploaded-[\w-]+$/.test(t.id)&&/^\.\/music\/[a-zA-Z0-9_+%.()\-]+\.(?:opus|ogg|mp3|m4a|wav)$/i.test(t.url));
+ }catch(e){return []}
+}
 const PRESET=[
  {
   "id": "bundled-01",
@@ -84,7 +95,7 @@ class RiverPlaylist{
  if(this.bossMode){this.bossMode=false;this.audio.loop=false;this.onStatus('Faixa de chefe indisponível; retomando playlist');this.next(true);return}
  this.onStatus('Faixa indisponível; procurando outra');this.next(true)});}
  async load(){if(this.loading&&this.loadPromise)return this.loadPromise;this.loading=true;this.loadPromise=this.loadTracks().finally(()=>{this.loadPromise=null;this.loading=false});return this.loadPromise}
- async loadTracks(){let rows=[];try{const db=await openDB();rows=await transaction(db,'readonly',s=>s.getAll())}catch(e){this.onStatus('Biblioteca local indisponível; verificando faixas oficiais')}try{const bundled=await Promise.all(PRESET.map(async item=>{
+ async loadTracks(){let rows=[];try{const db=await openDB();rows=await transaction(db,'readonly',s=>s.getAll())}catch(e){this.onStatus('Biblioteca local indisponível; verificando faixas oficiais')}try{const discovered=await discoverBundledTracks();const configured=[...PRESET,...discovered];const bundled=await Promise.all(configured.map(async item=>{
        try{
          // Vite publica public/ na raiz; GitHub/GitHack serve a pasta literalmente.
          // Detectar ambas as estruturas permite tocar as mesmas 14 faixas nos dois ambientes.
