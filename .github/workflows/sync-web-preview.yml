@@ -37,6 +37,12 @@ jobs:
             test -s "dist/assets/ui/premium/pilots/${pilot}.png"
           done
           printf '{"source":"riverstorm-release","sha":"%s","pilot_count":11}\n' "$GITHUB_SHA" > dist/preview-version.json
+      - name: Testar player de musicas real em Chromium desktop e mobile
+        working-directory: source
+        run: |
+          npm test
+          npx playwright install --with-deps chromium
+          node tests/playlist-browser.cjs
       - name: Instalar versao compilada em main/premium-preview
         run: |
           set -euo pipefail
