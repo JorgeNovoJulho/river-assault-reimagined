@@ -1,0 +1,40 @@
+const {chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+const assert=require('node:assert/strict');
+(async()=>{
+ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173'],{stdio:'pipe'});
+ let browser;
+ try{
+  let ready=false;
+  for(let n=0;n<90;n++){
+   try{if((await fetch('http://127.0.0.1:4173/music/catalog.json')).ok){ready=true;break}}catch{}
+   await new Promise(r=>setTimeout(r,350));
+  }
+  assert.ok(ready,'Vite preview nao iniciou');
+  browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+   const page=await browser.newPage({viewport,isMobile:viewport.width<600,hasTouch:viewport.width<600});
+   let errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto('http://127.0.0.1:4173/',{waitUntil:'domcontentloaded'});
+   await page.locator('#mode-settings').click();
+   await page.locator('#controller-settings').waitFor({state:'visible'});
+   await page.waitForFunction(()=>document.querySelectorAll('#playlist-items>div').length>=21,{timeout:20000});
+   const before=await page.evaluate(()=>({total:playlist.tracks.length,selected:playlist.tracks.find(t=>t.name==='track 15')?.id}));
+   assert.equal(before.total,21,'Playlist nao mostra todas as 21 faixas');
+   assert.ok(before.selected,'Faixa 15 ausente');
+   const selected=page.locator('#playlist-items>div').filter({hasText:'track 15'}).first();
+   await selected.locator('button').first().click();
+   await page.waitForFunction(()=>playlist.audio.currentSrc.includes('track-15.opus')&&!playlist.audio.paused,{timeout:10000});
+   const sound=await page.evaluate(()=>({src:playlist.audio.currentSrc,paused:playlist.audio.paused,status:document.getElementById('playlist-settings-status').textContent}));
+   assert.ok(sound.src.endsWith('track-15.opus'),JSON.stringify(sound));
+   assert.equal(sound.paused,false);
+   await selected.locator('button').first().click();
+   assert.equal(await page.evaluate(()=>playlist.audio.paused),true);
+   const status=await page.locator('#playlist-settings-status').textContent();
+   assert.ok(status.trim().length>0);
+   assert.deepEqual(errors,[]);
+   console.log('Playlist PC/Android viewport OK',viewport,sound);
+   await page.close();
+  }
+ }finally{if(browser)await browser.close();server.kill('SIGTERM')}
+})().catch(e=>{console.error(e);process.exitCode=1});
